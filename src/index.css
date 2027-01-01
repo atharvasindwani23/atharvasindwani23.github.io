@@ -1,188 +1,121 @@
-@import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
-@import "tailwindcss";
+@import "@fontsource/press-start-2p/latin-400.css";
+@import "@fontsource/silkscreen/latin-400.css";
+@import "@fontsource/ibm-plex-mono/latin-500.css";
+@import "@fontsource/ibm-plex-mono/latin-600.css";
+@import "./hardware.css";
+@import "./display.css";
 
 :root {
-  --pokedex-red: #dc2626;
-  --pokedex-dark-red: #991b1b;
-  --pokedex-border: #1a1a1a;
-  --screen-bg: #0a1628;
-  --screen-text: #4ade80;
-  --screen-text-dim: #166534;
-  --screen-glow: rgba(74, 222, 128, 0.15);
+  --pixel: 'Press Start 2P', monospace;
+  --label: 'Silkscreen', monospace;
+  --mono: 'IBM Plex Mono', monospace;
+  --ink: #191521;
+  --green: #67ffc5;
+  --white: #f0f6ff;
+  --muted: #a3b7ce;
+  --line: #2a4156;
+  --case-width: min(894px, 94vw);
+  --screen-height: clamp(422px, 54svh, 512px);
+  font: 500 14px/1.45 var(--mono);
+  color: var(--white);
+  background: #70cfff;
+  -webkit-font-smoothing: antialiased;
 }
-
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+body, p, h1, h2, h3, h4 { margin: 0; }
+button, input, a { font: inherit; color: inherit; }
+button, input { border: 0; padding: 0; background: transparent; }
+button, a { cursor: pointer; touch-action: manipulation; }
+button { user-select: none; }
+a { text-decoration: none; }
+button:focus-visible, a:focus-visible, .viewport:focus-visible {
+  outline: 2px solid #ffe983;
+  outline-offset: 2px;
 }
-
-html, body, #root {
-  height: 100%;
-  overflow-x: hidden;
+::selection { color: #102137; background: var(--green); }
+.stage {
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: 22px 0 36px;
+  isolation: isolate;
 }
-
-/* Avoid the grey flash on tap and stop long-press text selection on controls */
-* {
-  -webkit-tap-highlight-color: transparent;
-}
-
-body {
-  font-family: 'Press Start 2P', monospace;
-  background: #0a0e1a;
-  min-height: 100vh;
-}
-
-.font-pixel {
-  font-family: 'Press Start 2P', monospace;
-}
-
-.font-readable {
-  font-family: 'Courier New', Courier, monospace;
-  font-weight: bold;
-}
-
-/* Scanline overlay */
-.scanlines {
-  pointer-events: none;
-  position: absolute;
+.landscape {
+  position: fixed;
   inset: 0;
-  background: repeating-linear-gradient(
-    0deg,
-    transparent,
-    transparent 2px,
-    rgba(0, 0, 0, 0.08) 2px,
-    rgba(0, 0, 0, 0.08) 4px
-  );
-  z-index: 10;
+  overflow: hidden;
+  pointer-events: none;
+  background: url('/assets/meadow.webp') center / 100% 100% no-repeat;
+  image-rendering: pixelated;
+  --inset: max(7vw, (100% - var(--case-width)) / 4);
 }
-
-/* Terminal text glow */
-.terminal-text {
-  color: var(--screen-text);
-  text-shadow: 0 0 4px rgba(74, 222, 128, 0.4);
+.landscape img { display: block; width: 100%; }
+.landscape .flyer { position: absolute; width: clamp(94px, 10vw, 175px); top: 12%; }
+.bird {
+  left: var(--inset);
+  scale: -1 1;
+  translate: -50% 0;
+  animation: float 6s ease-in-out infinite;
 }
-
-/* iOS zooms the page when a focused input has font-size < 16px. On phones we
-   force 16px (the terminal prompt visual size is unaffected on desktop). */
-@media (max-width: 639px) {
-  .terminal-input {
-    font-size: 16px;
-  }
+.dragon {
+  right: var(--inset);
+  translate: 50% 0;
+  animation: float 7s -3s ease-in-out infinite;
 }
-
-/* Blinking cursor */
-@keyframes blink {
-  0%, 50% { opacity: 1; }
-  51%, 100% { opacity: 0; }
+.runner {
+  position: absolute;
+  bottom: 14.5%;
+  width: clamp(58px, 5.5vw, 98px);
 }
-
-.cursor-blink {
-  animation: blink 1s infinite;
-}
-
-/* Screen flicker */
-@keyframes flicker {
-  0% { opacity: 0.98; }
-  2% { opacity: 0.92; }
-  4% { opacity: 0.99; }
-  8% { opacity: 0.94; }
-  10% { opacity: 1; }
-  100% { opacity: 1; }
-}
-
-.screen-flicker {
-  animation: flicker 6s infinite;
-}
-
-/* D-pad buttons */
-.dpad-btn {
-  background: linear-gradient(180deg, #3d3d3d, #2a2a2a);
-  border: 2px solid #1a1a1a;
-  box-shadow: inset 1px 1px 0 #555, inset -1px -1px 0 #111, 2px 2px 0 rgba(0,0,0,0.4);
-  cursor: pointer;
-  transition: all 0.1s;
-}
-
-.dpad-btn:active {
-  transform: scale(0.92);
-  box-shadow: inset 2px 2px 0 #111;
-}
-
-/* Pokéball button */
-.pokeball-btn {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: linear-gradient(180deg, #ef4444 0%, #ef4444 44%, #1a1a1a 44%, #1a1a1a 56%, #ffffff 56%, #ffffff 100%);
-  border: 3px solid #1a1a1a;
-  position: relative;
-  cursor: pointer;
-  transition: transform 0.1s;
-  box-shadow: 2px 2px 0 rgba(0,0,0,0.4);
-}
-
-.pokeball-btn:hover {
-  transform: scale(1.05);
-}
-
-.pokeball-btn:active {
-  transform: scale(0.9);
-}
-
-.pokeball-btn::after {
+.runner::before {
   content: '';
   position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: white;
-  border: 2px solid #1a1a1a;
+  bottom: -2%;
+  left: 10%;
+  width: 80%;
+  height: 13%;
+  background: #72401b55;
+  border-radius: 100%;
+  filter: blur(1px);
 }
-
-/* Scrollbar */
-::-webkit-scrollbar {
-  width: 4px;
+.runner img { position: relative; }
+.runner.left { left: var(--inset); translate: -50% 0; }
+.runner.left img { scale: -1 1; }
+.runner.right { right: var(--inset); translate: 50% 0; }
+@keyframes float {
+  0%, 100% { transform: translate(0, -6%); }
+  50% { transform: translate(8%, 6%); }
 }
-
-::-webkit-scrollbar-track {
-  background: #0a1628;
+@media (max-aspect-ratio: 4/3) {
+  .landscape { background-size: auto 100%; }
 }
-
-::-webkit-scrollbar-thumb {
-  background: #166534;
-  border-radius: 2px;
+@media (max-width: 1080px) {
+  .landscape .flyer, .runner { display: none; }
 }
-
-/* Pixel image rendering */
-.pixel-render {
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
+@media (min-width: 761px) and (max-height: 810px) {
+  :root { --screen-height: clamp(409px, 58svh, 451px); }
 }
-
-/* Scale down background Pokémon on phones so they don't crowd the screen.
-   These override inline width/height set on the sprites, hence !important. */
-@media (max-width: 639px) {
-  .bg-flyer {
-    width: 92px !important;
-    height: auto !important;
+@media (max-width: 760px) {
+  :root {
+    --case-width: min(540px, calc(100vw - 24px));
+    --screen-height: clamp(376px, calc(100svh - 436px), 475px);
   }
-  .bg-runner {
-    width: 44px !important;
-    height: 44px !important;
+  .stage { padding: 16px 0 36px; }
+  .landscape { background-size: auto 100%; background-position: 9% center; }
+}
+@media (max-width: 760px) and (max-height: 750px) {
+  .stage { padding-block: 10px 24px; }
+}
+@media (max-width: 760px) and (min-height: 800px), (min-width: 761px) and (max-width: 1080px) and (min-height: 940px) {
+  .landscape {
+    --inset: 19vw;
+    background-size: auto 112%;
+    background-position: 10% top;
   }
+  .landscape .flyer { display: block; top: 0.3svh; width: min(17vw, 6.3svh); }
+  .runner { display: block; bottom: 3.7%; width: min(10vw, 4.3svh); }
 }
-
-/* Remove white/light backgrounds from sprite GIFs */
-.sprite-no-bg {
-  mix-blend-mode: multiply;
-}
-
-/* Selection color */
-::selection {
-  background: rgba(74, 222, 128, 0.3);
-  color: #4ade80;
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .landscape .flyer, .runner { display: none; }
 }

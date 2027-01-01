@@ -1,10 +1,19 @@
+export const currentRole = {
+  company: "Wispr Flow",
+  role: "AI Intern",
+  period: "Present",
+};
+
+export const currentQuest = "Preparing for ICMT";
+
 const experience = [
+  currentRole,
   {
     company: "Amazon",
     role: "Technical Product Manager Intern",
     period: "May 2026 – August 2026",
     location: "Seattle, WA",
-    description: "Incoming TPM intern at Amazon, managing cross-functional technical programs at scale.",
+    description: "TPM internship at Amazon, managing cross-functional technical programs at scale.",
     bullets: [
       "Managing large-scale technical programs across engineering teams",
       "Driving product and infrastructure decisions for high-impact services",
