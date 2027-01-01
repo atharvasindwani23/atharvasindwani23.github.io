@@ -1,168 +1,178 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
-import { motion } from 'framer-motion';
-import TrainerCard, { TrainerCardMobile } from './TrainerCard';
+import { useCallback, useState, useRef, useEffect } from 'react';
+import TrainerCard from './TrainerCard';
 import TerminalScreen from './TerminalScreen';
 import Controls from './Controls';
-import MusicToggle from './MusicToggle';
-import CaughtCollection from './CaughtCollection';
-import { toggleBgm, startBgmOnInteraction } from '../utils/audio';
+import { Icon } from './Icons';
+import projects from '../data/projects';
+import experience from '../data/experience';
+import { executeCommand } from '../data/commands';
+import { setEffects, playEnterSound, playButtonClick } from '../utils/audio';
 
-export default function PokedexShell({ onCatchStart, onThrow }) {
-  const [musicPlaying, setMusicPlaying] = useState(false);
-  const [caughtPokemon, setCaughtPokemon] = useState(() => {
+const lists = { projects, experience };
+
+const sectionPhotos = {
+  about: 'cat',
+  projects: 'sam-altman',
+  experience: 'golden-gate',
+  skills: 'whiteboard',
+  arena: 'fortnite', battle: 'fortnite', pairs: 'fortnite',
+};
+
+const screenPhotos = {
+  resume: 'bridge', contact: 'smile', caught: 'cat', help: 'bridge',
+  clear: 'quad', error: 'smile',
+};
+
+// The main sections always have the same photo, regardless of the previous screen.
+function withPhoto(next, previous) {
+  const { name, index } = next;
+  if (sectionPhotos[name]) return { ...next, photo: sectionPhotos[name] };
+  if (previous?.name === name && previous.index === index) {
+    return { ...next, photo: previous.photo };
+  }
+  let photo = screenPhotos[name];
+  if (name === 'project') photo = ['bridge', 'smile', 'cat'][index % 3];
+  if (name === 'exp') photo = ['quad', 'cat', 'smile'][index % 3];
+  if (photo === previous?.photo) {
+    photo = { quad: 'smile', smile: 'cat', cat: 'bridge', bridge: 'quad' }[photo];
+  }
+  return { ...next, photo };
+}
+
+function loadCollection() {
+  try {
+    const caught = JSON.parse(localStorage.getItem('caughtPokemon'));
+    return Array.isArray(caught) ? caught : [];
+  } catch {
+    return [];
+  }
+}
+
+export default function PokedexShell() {
+  const [sound, setSound] = useState(false);
+  const [caught, setCaught] = useState(loadCollection);
+  const [view, setView] = useState(() => withPhoto({ name: 'about' }));
+  const [selection, setSelection] = useState(0);
+  const screen = useRef(null);
+  const pad = useRef(null);
+  const prompt = useRef(null);
+  const list = lists[view.name];
+  const section = { project: 'projects', exp: 'experience' }[view.name] || view.name;
+
+  const music = useRef(null);
+
+  function syncSound() {
+    const enabled = !music.current.paused;
+    setSound(enabled);
+    setEffects(enabled);
+  }
+
+  function toggleSound() {
+    const audio = music.current;
+    if (audio.paused) {
+      audio.volume = .3;
+      audio.play().catch(() => {
+        if (audio === music.current && audio.paused) syncSound();
+      });
+    } else audio.pause();
+    syncSound();
+  }
+
+  useEffect(() => () => setEffects(false), []);
+
+  function select(index) {
+    if (selection !== index) playButtonClick();
+    setSelection(index);
+  }
+
+  const collect = useCallback(pokemon => {
+    const updated = [...caught, pokemon];
+    setCaught(updated);
     try {
-      return JSON.parse(localStorage.getItem('caughtPokemon')) || [];
-    } catch { return []; }
-  });
-  const bgmStarted = useRef(false);
+      localStorage.setItem('caughtPokemon', JSON.stringify(updated));
+    } catch { /* Keep the collection in memory when storage is unavailable. */ }
+  }, [caught]);
+
+  function run(cmd) {
+    const next = executeCommand(cmd);
+    if (next.name === 'sound') return toggleSound();
+    playEnterSound();
+    if (lists[next.name] && next.name !== section) setSelection(0);
+    if (next.index != null) setSelection(next.index);
+    setView(withPhoto(next, view));
+  }
+
+  function navigate(direction) {
+    if (pad.current) return pad.current(direction);
+    if (direction === 'left') {
+      return run(view.name === 'exp' ? '-experience' : '-projects');
+    }
+    if (direction === 'right') {
+      if (list) run(view.name === 'projects' ? '-project ' + projects[selection].id : '-exp ' + selection);
+      else prompt.current?.focus();
+      return;
+    }
+    playButtonClick();
+    const delta = direction === 'up' ? -1 : 1;
+    if (!list) {
+      screen.current.scrollBy({ top: delta * 120 });
+      return;
+    }
+    setSelection(current => (current + delta + list.length) % list.length);
+  }
 
   useEffect(() => {
-    const handleInteraction = () => {
-      if (!bgmStarted.current) {
-        bgmStarted.current = true;
-        startBgmOnInteraction();
-        setMusicPlaying(true);
+    function onKey(event) {
+      const { key, target } = event;
+      if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return;
+      if (target === prompt.current && target.value) {
+        if (key !== 'Escape') return;
+        prompt.current.blur();
       }
-    };
-    document.addEventListener('click', handleInteraction, { once: true });
-    document.addEventListener('keydown', handleInteraction, { once: true });
-    return () => {
-      document.removeEventListener('click', handleInteraction);
-      document.removeEventListener('keydown', handleInteraction);
-    };
-  }, []);
-
-  const toggleMusic = () => {
-    const playing = toggleBgm();
-    setMusicPlaying(playing);
-  };
-
-  const handleCatch = (pokemon) => {
-    setCaughtPokemon(prev => {
-      const updated = [...prev, pokemon];
-      localStorage.setItem('caughtPokemon', JSON.stringify(updated));
-      return updated;
-    });
-  };
-
-  const terminalCommandRef = useRef(null);
-  const handleExternalCommand = useCallback((cmd) => {
-    if (terminalCommandRef.current) terminalCommandRef.current(cmd);
-  }, []);
+      if (key === 'Escape') {
+        if (pad.current) run(view.name === 'arena' ? '-projects' : '-arena');
+        else navigate('left');
+      } else if (pad.current && (key === ' ' || key === 'Enter') &&
+          (target === document.body || target === screen.current || target.closest('.deck, .d-pad'))) {
+        event.preventDefault();
+        if (!event.repeat) navigate('action');
+      }
+      else if (key.startsWith('Arrow')) {
+        event.preventDefault();
+        if ((list || pad.current) && target !== prompt.current) target.blur();
+        navigate(key.slice(5).toLowerCase());
+      } else if (target === document.body && key === 'Enter') {
+        event.preventDefault();
+        navigate('right');
+      } else if (!pad.current && target !== prompt.current && /^[a-zA-Z0-9-]$/.test(key)) {
+        prompt.current.focus({ preventScroll: true });
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
 
   return (
-    <div className="relative flex items-center justify-center min-h-screen min-h-[100dvh] py-4 px-3 sm:p-4" style={{ zIndex: 1 }}>
-      <motion.div
-        className="relative w-full max-w-md"
-        initial={{ scale: 0.8, opacity: 0, y: 30 }}
-        animate={{ scale: 1, opacity: 1, y: 0 }}
-        transition={{ duration: 1, ease: 'easeOut' }}
-      >
-        {/* Pokédex outer casing — slimmer and taller */}
-        <div
-          className="rounded-2xl p-1.5 sm:p-2 relative"
-          style={{
-            background: 'linear-gradient(160deg, #ef4444 0%, #dc2626 40%, #b91c1c 100%)',
-            border: '4px solid #1a1a1a',
-            boxShadow: '8px 8px 0 rgba(0,0,0,0.6), inset 2px 2px 0 rgba(255,255,255,0.15), inset -1px -1px 0 rgba(0,0,0,0.3)',
-          }}
-        >
-          {/* Top details — lights and screws */}
-          <div className="flex items-center gap-2 mb-2 px-1">
-            <motion.div
-              className="w-7 h-7 rounded-full"
-              style={{
-                background: 'radial-gradient(circle at 35% 35%, #7dd3fc, #0ea5e9, #0369a1)',
-                border: '3px solid #1e3a5f',
-                boxShadow: '0 0 15px rgba(14, 165, 233, 0.5), inset 2px 2px 3px rgba(255,255,255,0.4)',
-              }}
-              animate={{ boxShadow: ['0 0 12px rgba(14, 165, 233, 0.4)', '0 0 22px rgba(14, 165, 233, 0.8)', '0 0 12px rgba(14, 165, 233, 0.4)'] }}
-              transition={{ duration: 2, repeat: Infinity }}
-            />
-            <motion.div
-              className="w-2.5 h-2.5 rounded-full bg-red-400 border border-red-700"
-              animate={{ opacity: [0.5, 1, 0.5] }}
-              transition={{ duration: 1.5, repeat: Infinity }}
-            />
-            <div className="w-2.5 h-2.5 rounded-full bg-yellow-400 border border-yellow-600" />
-            <motion.div
-              className="w-2.5 h-2.5 rounded-full bg-green-400 border border-green-600"
-              animate={{ opacity: [1, 0.4, 1] }}
-              transition={{ duration: 2, repeat: Infinity, delay: 0.5 }}
-            />
-            <div className="ml-auto flex gap-1">
-              <div className="w-2 h-2 rounded-full bg-gray-600 border border-gray-800" style={{ boxShadow: 'inset 1px 1px 0 rgba(255,255,255,0.2)' }} />
-              <div className="w-2 h-2 rounded-full bg-gray-600 border border-gray-800" style={{ boxShadow: 'inset 1px 1px 0 rgba(255,255,255,0.2)' }} />
-            </div>
-          </div>
-
-          {/* Inner black frame */}
-          <div
-            className="rounded-xl p-2 sm:p-3 relative"
-            style={{
-              background: '#1a1a1a',
-              border: '2px solid #0a0a0a',
-              boxShadow: 'inset 2px 2px 5px rgba(0,0,0,0.5)',
-            }}
-          >
-            <MusicToggle playing={musicPlaying} onToggle={toggleMusic} />
-            <CaughtCollection caught={caughtPokemon} onShowCaught={() => handleExternalCommand('-caught')} />
-
-            {/* Screen label */}
-            <div className="flex items-center gap-2 mb-2">
-              <div className="w-1.5 h-1.5 rounded-full bg-red-500" />
-              <span className="font-pixel text-[5px] text-gray-500">POKÉDEX v2.0</span>
-            </div>
-
-            {/* Compact identity card — mobile only (full card is hidden below sm) */}
-            <div className="sm:hidden">
-              <TrainerCardMobile />
-            </div>
-
-            {/* Main layout: TrainerCard + Terminal stacked vertically on mobile, side by side on sm+ */}
-            <div className="flex flex-col sm:flex-row gap-2 mb-2">
-              {/* Left: Trainer Card */}
-              <div className="sm:w-[130px] flex-shrink-0 hidden sm:block">
-                <TrainerCard />
-              </div>
-
-              {/* Right: Terminal Screen */}
-              <div className="flex-1 h-[60vh] min-h-[360px] sm:h-[480px]">
-                <TerminalScreen
-                  onMusicToggle={toggleMusic}
-                  onCatch={handleCatch}
-                  onCatchStart={onCatchStart}
-                  onThrow={onThrow}
-                  caughtPokemon={caughtPokemon}
-                  commandRef={terminalCommandRef}
-                />
-              </div>
-            </div>
-
-            {/* Controls */}
-            <Controls onCommand={handleExternalCommand} />
-          </div>
-
-          {/* Bottom details */}
-          <div className="flex items-center justify-between px-2 mt-1.5">
-            <div className="flex gap-0.5">
-              {Array.from({ length: 6 }).map((_, i) => (
-                <div key={i} className="w-0.5 h-3 bg-gray-800 rounded-full" />
-              ))}
-            </div>
-            <span className="font-pixel text-[5px] text-red-900 opacity-60">TRAINER-DEX™</span>
-            <div className="flex gap-1">
-              <div className="w-2 h-2 rounded-full bg-gray-600 border border-gray-800" />
-              <div className="w-2 h-2 rounded-full bg-gray-600 border border-gray-800" />
-            </div>
-          </div>
+    <main className="stage">
+      <audio ref={music} loop preload="none" src="/bgm.mp3" onPlay={syncSound} onPause={syncSound} />
+      <div className="dex">
+        <header className="housing">
+          <div className="logo" aria-label="Pokédex">POK<span>E</span>DEX</div>
+          <button className="sound" aria-label="Sound" aria-pressed={sound}
+            title={sound ? 'Mute all sound' : 'Enable music and sound effects'} onClick={toggleSound}>
+            <Icon name={sound ? 'sound' : 'mute'}/>
+          </button>
+          <div className="speaker" aria-hidden="true"><i/><i/><i/><i/><i/></div>
+        </header>
+        <div className="bezel">
+          <TrainerCard photo={view.photo} about={view.name === 'about'}/>
+          <TerminalScreen
+            view={view} onCommand={run} selection={selection}
+            select={select} open={() => navigate('right')}
+            screen={screen} prompt={prompt} caught={caught} pad={pad} collect={collect} />
         </div>
-
-        {/* Hinge */}
-        <div className="flex justify-center">
-          <div className="w-16 h-1.5 rounded-b-lg" style={{ background: 'linear-gradient(180deg, #991b1b, #7f1d1d)', border: '1px solid #1a1a1a', borderTop: 'none' }} />
-        </div>
-      </motion.div>
-    </div>
+        <Controls onPlay={() => pad.current ? navigate('action') : run('-arena')} section={section} onCommand={run} onDirection={navigate} caught={caught} />
+      </div>
+    </main>
   );
 }

@@ -1,52 +1,36 @@
-import { motion } from 'framer-motion';
-import { playButtonClick } from '../utils/audio';
+import CaughtCollection from './CaughtCollection';
+import { Icon } from './Icons';
 
-export default function Controls({ onCommand }) {
-  const quickCommands = ['-help', '-about', '-projects', '-catch'];
+const sections = ['About', 'Projects', 'Experience', 'Skills'];
 
+export default function Controls({ section, onCommand, onDirection, caught, onPlay }) {
+  const action = { battle: 'Menu', pairs: 'Flip', arena: 'Play' }[section] || 'Arena';
   return (
-    <motion.div
-      className="flex items-center justify-between px-3 py-2"
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.5, delay: 1 }}
-    >
-      {/* D-Pad */}
-      <div className="relative w-16 h-16">
-        <div className="absolute top-0 left-1/2 -translate-x-1/2">
-          <div className="dpad-btn w-5 h-5 rounded-t-sm" />
-        </div>
-        <div className="absolute bottom-0 left-1/2 -translate-x-1/2">
-          <div className="dpad-btn w-5 h-5 rounded-b-sm" />
-        </div>
-        <div className="absolute top-1/2 left-0 -translate-y-1/2">
-          <div className="dpad-btn w-5 h-5 rounded-l-sm" />
-        </div>
-        <div className="absolute top-1/2 right-0 -translate-y-1/2">
-          <div className="dpad-btn w-5 h-5 rounded-r-sm" />
-        </div>
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-5 h-5 bg-gray-800" />
+    <footer className="controls">
+      <div className="d-pad" role="group" aria-label="Navigation">
+        {['up', 'left', 'right', 'down'].map(direction =>
+          <button key={direction} className={direction} aria-label={direction}
+            title={{ up: 'Previous', down: 'Next', left: 'Back', right: 'Open' }[direction]}
+            onClick={() => onDirection(direction)} />
+        )}
+        <i/>
       </div>
-
-      {/* Quick command buttons — larger tap targets on mobile */}
-      <div className="flex flex-wrap gap-1.5 justify-center max-w-[200px]">
-        {quickCommands.map(cmd => (
-          <button
-            key={cmd}
-            onClick={() => { playButtonClick(); onCommand && onCommand(cmd); }}
-            className="font-pixel text-[7px] sm:text-[6px] px-2.5 py-1.5 sm:py-1 rounded-sm bg-gray-800/80 text-gray-400 border border-gray-700 hover:text-green-400 hover:border-green-700 active:scale-95 transition-all"
-          >
-            {cmd}
-          </button>
-        ))}
+      <nav className="keys" aria-label="Portfolio">
+        {sections.map(label => {
+          const id = label.toLowerCase();
+          return (
+            <button key={id} aria-pressed={section === id} onClick={() => onCommand('-' + id)}>
+              <Icon name={id}/>{label}
+            </button>
+          );
+        })}
+      </nav>
+      <div className="ball-controls">
+        <CaughtCollection caught={caught} onShowCaught={() => onCommand('-caught')} />
+        <button className="play-ball" title={section === 'battle' ? 'Pause or resume battle' : action} onClick={onPlay}>
+          <span className="ball"/>{action}
+        </button>
       </div>
-
-      {/* Pokéball button — shows caught collection */}
-      <div
-        className="pokeball-btn"
-        title="View caught Pokémon"
-        onClick={() => { playButtonClick(); onCommand && onCommand('-caught'); }}
-      />
-    </motion.div>
+    </footer>
   );
 }
